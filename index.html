@@ -4,8 +4,17 @@
 
 #paper{background:#101215;color:white;overflow:auto;border-radius:12px;margin:14px 0}#printarea{min-width:1120px;padding:14px;width:max-content;min-height:380px}#rawtable :is(td,th){font:10px Arial;padding:6px 4px;border:1px solid #aaa;background:#101215;color:white;white-space:nowrap}#rawtable :is(th,tfoot td){font-weight:bold}#rawtable th{text-align:center}#rawtable input{padding:3px 1px;width:64px;border:0;border-radius:2px;font:inherit;background:#20373e;color:white}#rawtable button{background:none;border:none;color:inherit;padding:0;font:inherit}#rawtable tbody tr:hover td{background:#283849}#rawtable td:nth-child(3){text-align:left;position:sticky;left:0;z-index:2}#rawtable td:first-child{position:static}#rawtable td:first-child,#rawtable td:nth-child(4){text-align:center}#letter{position:relative;text-align:center;padding:8px 0 20px;line-height:1.6;font-size:12px}#letter img{position:absolute;left:18px;top:0;width:88px}#sign{margin:18px 0 12px auto;width:205px;text-align:center;font-size:11px;line-height:1.6}body.rawmode #simple,body:not(.rawmode) #raw{display:none}
 @media print{@page{size:A4 landscape;margin:8mm}header,main>*:not(#raw),#raw>*:not(#paper){display:none!important}main,#printarea{padding:0;margin:0}#paper,#printarea{overflow:visible;background:white;color:black;margin:0}#printarea{zoom:.72;width:100%}#rawtable :is(td,th,input){color:black;background:white;border-color:#333}#rawtable :is(td,th){padding:4px 2px}#sign{break-inside:avoid}}
+#driveBox{max-width:1100px;margin:12px auto;padding:12px;background:white;color:#163449;overflow-wrap:anywhere}#clientId{width:95%}@media print{#driveBox{display:none}}
 </style>
 <body class=rawmode><header><b>SDJ-Payroll · Demo</b><button onclick="edit()">＋ Tambah pegawai</button></header>
+<details id=driveBox><summary>Google Drive · Arsip bulanan</summary>
+<p>Hubungkan akun pribadi. Saat Anda mengunci bulan, aplikasi mengirim rekap lengkap termasuk NIK, NPWP, BPJS dan penghasilan ke Google Sheets. Gunakan data contoh selama uji coba. Periksa izin berbagi file.</p>
+<label>Client ID web Google <input id=clientId placeholder="…apps.googleusercontent.com" autocomplete=off></label>
+<nav><button onclick="connectDrive()">Hubungkan Google</button><button onclick="archiveDrive()">Simpan bulan terkunci</button><button onclick="token='';expires=0;reportDrive('Sesi lokal diputus.')">Putus sesi</button></nav>
+<p id=driveMsg role=status>Belum terhubung. Setelah memuat ulang, hubungkan kembali untuk menyimpan.</p><a id=driveLink hidden target=_blank rel=noopener>Buka rekap di Google Sheets</a>
+<details><summary>Pengaturan awal</summary>Aktifkan Google Drive API dan Google Sheets API di Google Cloud. Buat OAuth Client ID jenis Web application dengan Authorized JavaScript origin https://warunglatarkebon.github.io dan tambahkan akun penguji bila perlu. Gunakan Client ID saja. Jangan masukkan Client Secret.</details></details>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+
 <main><div class=row><h1>Penggajian bulanan</h1><input type=month id=month aria-label=Periode></div>
 <p id=note></p><section class=row id=summary></section>
 <nav><button id=tab1 class=primary onclick="view(true)">Data Mentah</button><button id=tab2 onclick="view(false)">Slip & WhatsApp</button><button onclick="document.getElementById('lock').click()" id=lock2>Kunci bulan</button></nav>
@@ -39,7 +48,7 @@ function foot(){$('foot').innerHTML='<tr><td colspan=8>JUMLAH SELURUHNYA</td>'+k
 function total(){$('company').innerHTML='<table><tr><th>Nama</th><th>Penghasilan</th><th>Seragam</th><th>BPJS rekap</th><th>Jasa</th><th>Jumlah</th></tr>'+list.map(p=>'<tr><td>'+esc(p.n)+'</td>'+[gross(p),p.s,p.c,p.a,rek(p)].map(x=>'<td>'+fmt(x||0)+'</td>').join('')+'</tr>').join('')+'</table>';let sum=f=>rp(list.reduce((s,p)=>s+f(p),0));$('summary').innerHTML=[['Gaji bersih · '+list.length+' pegawai',sum(net)],['Lembur',sum(p=>p.l)],['Insentif',sum(p=>p.i)],['Potongan BPJS',sum(p=>p.b)],['Total rekap',sum(rek)]].map(([k,v])=>'<article>'+k+'<b>'+v+'</b></article>').join('')}
 function changePay(el,j,k){let p=list[j];p[k]=num(el.value);el.value=fmt(p[k]||0);period.v[p.id]={l:p.l,i:p.i,r:p.r||0};$('net'+j).textContent=rp(net(p));total();save();$('amt'+j).textContent=fmt(rek(p));foot()}
 m.onchange=()=>{if(m.value)render();else m.value=Object.keys(db.periods).at(-1)};
-$('lock').onclick=()=>{if(!list.length||list.some(p=>net(p)<0))return alert('Periksa daftar pegawai dan gaji negatif.');if(period.fixed){if(!confirm('Buka kembali? Gaji pokok dan BPJS akan mengikuti data pegawai terbaru.'))return;delete period.fixed}else if(confirm('Kunci semua gaji bulan '+m.value+'?')){let date=prompt('Tanggal slip, misalnya 28 Desember 2026',period.date||'');if(date===null)return;period.date=date;period.fixed=list;}save();render()};
+$('lock').onclick=()=>{if(!list.length||list.some(p=>net(p)<0))return alert('Periksa daftar pegawai dan gaji negatif.');if(period.fixed){if(!confirm('Buka kembali? Gaji pokok dan BPJS akan mengikuti data pegawai terbaru.'))return;delete period.fixed}else if(confirm('Kunci semua gaji bulan '+m.value+'?')){let date=prompt('Tanggal slip, misalnya 28 Desember 2026',period.date||'');if(date===null)return;period.date=date;period.fixed=list;}save();render();if(period.fixed&&client.value)archiveDrive()};
 function clearDemo(){if(confirm('Hapus semua contoh, termasuk slip contoh yang terkunci?')){db.staff=db.staff.filter(p=>!p.demo);for(let a of Object.values(db.periods)){if(a.fixed){a.fixed=a.fixed.filter(p=>!p.demo);if(!a.fixed.length)delete a.fixed}}save();render()}}
 function edit(j){if(period.fixed)return alert('Pilih bulan yang belum dikunci untuk mengedit data pegawai.');let p=list[j]||{id:Date.now()};box.innerHTML='<h2>Data pegawai</h2>'+(p.demo?'<p>Data contoh akan ikut terhapus saat contoh dibersihkan.</p>':'')+'<form>'+Object.entries({n:'Nama lengkap',t:'Tim',w:'WhatsApp pribadi (08… atau 62…)',g:'Gaji pokok (Rp)',b:'Potongan BPJS pegawai (Rp)',j:'Tunjangan jabatan (Rp)',s:'Seragam · rekap (Rp)',c:'BPJS · rekap (Rp)',a:'Jasa · rekap (Rp)',rate:'% Iuran rekap',npwp:'NPWP',nik:'NIK karyawan',kes:'No. BPJS Kesehatan',tk:'No. BPJS TK',pt:'PTKP',lok:'Lokasi',mulai:'Mulai kerja',bag:'Bagian',div:'Divisi'}).map(([k,l])=>`<label>${l}<input name="${k}" value="${esc(p[k]??'')}" maxlength=60 ${k=='w'?'type=tel':['n','t','g','b'].includes(k)?'required':''} ${['b','g','j','s','c','a'].includes(k)?'inputmode=numeric pattern="[0-9.]{1,15}"':''}></label>`).join('')+'<p>Perubahan berlaku pada semua bulan yang belum dikunci.</p><button type=button onclick="box.close()">Batal</button> <button class=primary>Simpan</button></form>';box.showModal();box.querySelector('form').onsubmit=e=>{e.preventDefault();let q=Object.fromEntries(new FormData(e.target));q.w=q.w.replace(/[ +()-]/g,'').replace(/^0/,'62');if(q.w&&!/^628\d{7,11}$/.test(q.w))return alert('Periksa nomor WhatsApp.');if(!q.n.trim()||!q.t.trim()||['b','g','j','s','c','a'].some(k=>q[k]&&!/^([0-9]{1,12}|[0-9]{1,3}(\.[0-9]{3}){1,3})$/.test(q[k])))return alert('Periksa nama, tim dan nominal.');let data={...q,id:p.id,demo:p.demo,g:num(q.g),b:num(q.b),j:num(q.j),s:num(q.s),c:num(q.c),a:num(q.a)};if(j==null)db.staff.push(data);else Object.assign(db.staff.find(x=>x.id===p.id),data);save();box.close();render()}}
 function lines(p){return ['SLIP GAJI   /   '+m.value+(p.demo?'   CONTOH':'')+(period.fixed?'':'   DRAF'),p.n,p.t,'Gaji pokok      '+rp(p.g),'Rapel          '+rp(p.r||0),'T. jabatan      '+rp(p.j||0),'Lembur          '+rp(p.l),'Insentif        '+rp(p.i),'Penghasilan     '+rp(gross(p)),'BPJS          - '+rp(p.b),'Gaji bersih     '+rp(net(p))]}
@@ -56,5 +65,77 @@ objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /F
 function download(file){let a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 function batch(){if(list.length&&confirm('Unduh satu PDF berisi seluruh pegawai untuk arsip internal? Jangan kirim file ini ke pegawai.'))download(pdf(list))}
 function slip(j){let p=list[j],file=pdf([p]),msg='Selamat pagi, Bapak/Ibu '+p.n+'. Berikut slip gaji periode '+m.value+'. Terima kasih.';box.innerHTML='<h3>'+lines(p)[0]+'</h3><p>'+esc(p.n)+' · '+esc(p.t)+'<br>'+esc(p.w||'Nomor belum diisi')+'</p>'+lines(p).slice(3).map(l=>'<p class=row>'+l.replace(/ +(?=-? ?Rp)/,'<b>')+'</b></p>').join('')+'<nav><button onclick="box.close()">Tutup</button><button class=primary id=dl>Unduh PDF</button></nav>';if(period.fixed&&!p.demo&&net(p)>=0){if(navigator.canShare?.({files:[file]}))box.innerHTML+='<p><button id=share>Bagikan PDF</button> Pilih WhatsApp dan periksa penerima.</p>';box.innerHTML+=p.w?'<p><a target=_blank rel=noopener href="https://wa.me/'+p.w+'?text='+encodeURIComponent(msg)+'">Buka chat WhatsApp ↗</a><br>Chat hanya memuat pesan. Lampirkan PDF orang ini secara manual.</p>':'<p>Isi nomor di data pegawai untuk membuka chat.</p>'}else box.innerHTML+='<p>Gunakan data pegawai asli dan kunci bulan untuk membuka opsi pengiriman.</p>';$('dl').onclick=()=>download(file);if($('share'))$('share').onclick=()=>navigator.share({files:[file],text:msg}).catch(()=>{});box.showModal()}
+const client=$('clientId'),statusDrive=$('driveMsg'),linkDrive=$('driveLink')
+let token='',expires=0,busy=false
+try{client.value=localStorage.sdjClient||''}catch{}
+function reportDrive(s){statusDrive.textContent=s;$('driveBox').open=true}
+function connectDrive(){
+ const id=client.value.trim()
+ if(!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(id))return reportDrive('Masukkan Client ID web Google yang valid.')
+ if(!window.google?.accounts?.oauth2)return reportDrive('Layanan Google belum siap. Periksa internet dan coba lagi.')
+ try{
+ localStorage.sdjClient=id
+ google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',include_granted_scopes:false,
+ callback:r=>{if(!r.access_token)return reportDrive('Izin belum diberikan. Hubungkan kembali.')
+ token=r.access_token;expires=Date.now()+(Number(r.expires_in)-60)*1000
+ reportDrive('Terhubung. Kunci bulan untuk mengarsipkan atau pilih Simpan bulan terkunci.')},
+ error_callback:()=>reportDrive('Jendela izin ditutup atau diblokir. Izinkan pop-up dan coba lagi.')}).requestAccessToken()
+ }catch{reportDrive('Gagal menghubungkan Google. Periksa Client ID dan pengaturan browser.')}
+}
+function monthRequests(id,label,periodData){
+ const staff=periodData.fixed, end=staff.length+4
+ const names=['No.','NIK','NAMA KARYAWAN','STATUS','BPJS TK','BPJS KES','JABATAN','NPWP','GAJI','RAPEL','INSENTIF','LEMBUR','SERAGAM','T. JABATAN','% IURAN','BPJS','JASA','JUMLAH']
+ const lines=staff.map((p,i)=>[i+1,...['nik','n','pt','tk','kes','t','npwp'].map(k=>String(p[k]||'-')),...keys.map(k=>k==='all'?rek(p):k==='rate'?String(p.rate||'-'):Number(p[k]||0))])
+ const totalRow=['JUMLAH SELURUHNYA',...Array(7).fill(''),...keys.map((k,j)=>k==='rate'?'':lines.reduce((a,row)=>a+row[j+8],0))]
+ const data=[['PERINCIAN PENERIMAAN PENGHASILAN KARYAWAN'],['BULAN '+label],[],names,...lines,totalRow]
+ for(const s of ['Kediri, '+(periodData.day||periodData.date||'................'), 'Hormat kami,','','',periodData.director||'Nama Direktur','DIREKTUR'])data.push([...Array(15).fill(''),s])
+ const range=(a,b,c=0,d=18)=>({sheetId:id,startRowIndex:a,endRowIndex:b,startColumnIndex:c,endColumnIndex:d})
+ const req=[{updateCells:{start:{sheetId:id,rowIndex:0,columnIndex:0},rows:data.map((row,i)=>({values:row.map((v,j)=>({userEnteredValue:typeof v==='number'?{numberValue:v}:{stringValue:v},userEnteredFormat:{
+ horizontalAlignment:i<2||i>end?'CENTER':typeof v==='number'?'RIGHT':'LEFT',
+ textFormat:{bold:i<=3||i===end||i>=end+5,fontSize:i<2?13:10},
+ ...(typeof v==='number'&&j>=8?{numberFormat:{type:'NUMBER',pattern:'#,##0'}}:{}),
+ ...(i===3||i===end?{backgroundColor:{red:0.8,green:0.9,blue:0.94}}:{})
+ }}))})),fields:'userEnteredValue,userEnteredFormat'}}]
+ const border={style:'SOLID'}
+ req.push({updateBorders:{range:range(3,end+1),top:border,bottom:border,left:border,right:border,innerHorizontal:border,innerVertical:border}})
+ for(const r of [range(0,1),range(1,2),range(end,end+1,0,8),range(end+1,end+7,15,18)])req.push({mergeCells:{range:r,mergeType:'MERGE_ROWS'}})
+ ;[45,140,240,80,155,155,160,175,110,100,100,100,100,110,85,100,100,125].forEach((pixelSize,j)=>req.push({updateDimensionProperties:{range:{sheetId:id,dimension:'COLUMNS',startIndex:j,endIndex:j+1},properties:{pixelSize},fields:'pixelSize'}}))
+ return req
+}
+async function archiveDrive(){
+ if(busy)return reportDrive('Tunggu arsip selesai, lalu coba lagi.')
+ if(!period.fixed)return reportDrive('Kunci bulan terlebih dahulu.')
+ if(!token||Date.now()>=expires)return reportDrive('Hubungkan Google lalu pilih Simpan bulan terkunci. Data belum dikirim.')
+ const snapshot=JSON.parse(JSON.stringify(period)),ym=m.value,year=ym.slice(0,4),label=$('periodname').textContent,title=label.replace(/ /g,''),key='sdj-payroll-'+year,auth=token
+ busy=true;linkDrive.hidden=true;reportDrive('Menyimpan '+label+'…')
+ async function api(url,body){
+ const res=await fetch('https://'+url,{headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
+ if(!res.ok)throw Error(res.status===401?'Hubungkan ulang Google.':res.status===403?'Periksa izin dan aktifkan Drive API serta Sheets API.':'Periksa Drive dan coba lagi. Kode '+res.status)
+ return res.json()
+ }
+ try{
+ const drive='www.googleapis.com/drive/v3/files', sheets='sheets.googleapis.com/v4/spreadsheets/'
+ const found=await api(drive+'?fields=nextPageToken,files(id)&q='+encodeURIComponent("trashed=false and 'me' in owners and mimeType='application/vnd.google-apps.spreadsheet' and appProperties has { key='sdjYear' and value='"+key+"' }"))
+ if(found.files.length>1||found.nextPageToken)throw Error('Ada lebih dari satu arsip tahunan. Periksa Drive.')
+ const file=found.files[0]||await api(drive,{name:'SDJ PAYROLL '+year,mimeType:'application/vnd.google-apps.spreadsheet',appProperties:{sdjYear:key}})
+ const base=sheets+file.id
+ const meta=await api(base+'?fields=sheets(properties(sheetId,title,gridProperties)),namedRanges(name)')
+ const tabs=meta.sheets.map(t=>t.properties),old=tabs.find(t=>t.title.toUpperCase()===title)
+ if(old&&!confirm('Perbarui tabel '+title+' di Google Sheets? Perubahan manual dalam tabel akan diganti.'))return reportDrive('Pembaruan dibatalkan.')
+ const requests=[],id=old?.sheetId??(found.files.length?Math.floor(Math.random()*1000000000)+1:tabs[0].sheetId)
+ const rowCount=Math.max(1000,snapshot.fixed.length+11,old?.gridProperties.rowCount||0)
+ if(old){
+ const r={sheetId:id,startRowIndex:0,endRowIndex:rowCount,startColumnIndex:0,endColumnIndex:18}
+ requests.push({updateSheetProperties:{properties:{sheetId:id,gridProperties:{rowCount}},fields:'gridProperties.rowCount'}},{unmergeCells:{range:r}},{updateCells:{range:r,fields:'userEnteredValue,userEnteredFormat'}})
+ }else{
+ const properties={sheetId:id,title,gridProperties:{rowCount,columnCount:18,frozenRowCount:4}}
+ requests.push(found.files.length?{addSheet:{properties}}:{updateSheetProperties:{properties,fields:'title,gridProperties(rowCount,columnCount,frozenRowCount)'}})
+ }
+ await api(base+':batchUpdate',{requests:[...requests,...monthRequests(id,label,snapshot)]})
+ linkDrive.href='https://docs.google.com/spreadsheets/d/'+file.id+'/edit#gid='+id;linkDrive.hidden=false
+ reportDrive('Rekap '+label+' tersimpan di Drive.')
+ }catch(e){reportDrive('Arsip belum terverifikasi. '+e.message)}finally{busy=false}
+}
+
 render()
 </script></html>
