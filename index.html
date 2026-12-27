@@ -9,9 +9,9 @@
 <body class=rawmode><header><b>SDJ-Payroll · Demo</b><button onclick="edit()">＋ Tambah pegawai</button></header>
 <details id=driveBox><summary>Google Drive · Arsip bulanan</summary>
 <p>Hubungkan akun pribadi. Saat Anda mengunci bulan, aplikasi mengirim rekap lengkap termasuk NIK, NPWP, BPJS dan penghasilan ke Google Sheets. Gunakan data contoh selama uji coba. Periksa izin berbagi file.</p>
-<label>Client ID web Google <input id=clientId placeholder="…apps.googleusercontent.com" autocomplete=off></label>
+<label>Client ID web Google <input id=clientId readonly placeholder="…apps.googleusercontent.com" autocomplete=off></label>
 <nav><button onclick="connectDrive()">Hubungkan Google</button><button onclick="archiveDrive()">Simpan bulan terkunci</button><button onclick="token='';expires=0;reportDrive('Sesi lokal diputus.')">Putus sesi</button></nav>
-<p id=driveMsg role=status>Belum terhubung. Setelah memuat ulang, hubungkan kembali untuk menyimpan.</p><a id=driveLink hidden target=_blank rel=noopener>Buka rekap di Google Sheets</a>
+<p id=driveMsg role=status>Client ID sudah terisi. Klik Hubungkan Google untuk memulai sesi. Hubungkan kembali setelah memuat ulang.</p><a id=driveLink hidden target=_blank rel=noopener>Buka rekap di Google Sheets</a>
 <details><summary>Pengaturan awal</summary>Aktifkan Google Drive API dan Google Sheets API di Google Cloud. Buat OAuth Client ID jenis Web application dengan Authorized JavaScript origin https://warunglatarkebon.github.io dan tambahkan akun penguji bila perlu. Gunakan Client ID saja. Jangan masukkan Client Secret.</details></details>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 
@@ -67,14 +67,14 @@ function batch(){if(list.length&&confirm('Unduh satu PDF berisi seluruh pegawai 
 function slip(j){let p=list[j],file=pdf([p]),msg='Selamat pagi, Bapak/Ibu '+p.n+'. Berikut slip gaji periode '+m.value+'. Terima kasih.';box.innerHTML='<h3>'+lines(p)[0]+'</h3><p>'+esc(p.n)+' · '+esc(p.t)+'<br>'+esc(p.w||'Nomor belum diisi')+'</p>'+lines(p).slice(3).map(l=>'<p class=row>'+l.replace(/ +(?=-? ?Rp)/,'<b>')+'</b></p>').join('')+'<nav><button onclick="box.close()">Tutup</button><button class=primary id=dl>Unduh PDF</button></nav>';if(period.fixed&&!p.demo&&net(p)>=0){if(navigator.canShare?.({files:[file]}))box.innerHTML+='<p><button id=share>Bagikan PDF</button> Pilih WhatsApp dan periksa penerima.</p>';box.innerHTML+=p.w?'<p><a target=_blank rel=noopener href="https://wa.me/'+p.w+'?text='+encodeURIComponent(msg)+'">Buka chat WhatsApp ↗</a><br>Chat hanya memuat pesan. Lampirkan PDF orang ini secara manual.</p>':'<p>Isi nomor di data pegawai untuk membuka chat.</p>'}else box.innerHTML+='<p>Gunakan data pegawai asli dan kunci bulan untuk membuka opsi pengiriman.</p>';$('dl').onclick=()=>download(file);if($('share'))$('share').onclick=()=>navigator.share({files:[file],text:msg}).catch(()=>{});box.showModal()}
 const client=$('clientId'),statusDrive=$('driveMsg'),linkDrive=$('driveLink')
 let token='',expires=0,busy=false
-try{client.value=localStorage.sdjClient||''}catch{}
+client.value='434459138346-v3goeg34t2ni6onodgb3oha251ui4l5a.apps.googleusercontent.com'
 function reportDrive(s){statusDrive.textContent=s;$('driveBox').open=true}
 function connectDrive(){
  const id=client.value.trim()
  if(!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(id))return reportDrive('Masukkan Client ID web Google yang valid.')
  if(!window.google?.accounts?.oauth2)return reportDrive('Layanan Google belum siap. Periksa internet dan coba lagi.')
  try{
- localStorage.sdjClient=id
+ 
  google.accounts.oauth2.initTokenClient({client_id:id,scope:'https://www.googleapis.com/auth/drive.file',include_granted_scopes:false,
  callback:r=>{if(!r.access_token)return reportDrive('Izin belum diberikan. Hubungkan kembali.')
  token=r.access_token;expires=Date.now()+(Number(r.expires_in)-60)*1000
